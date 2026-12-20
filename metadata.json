@@ -1,0 +1,6 @@
+{
+  "name": "NoteBridge",
+  "description": "Import NotebookLM chats, selected messages, notes, and reports into Samsung Notes, high-res images, or multi-page PDFs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

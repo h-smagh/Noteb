@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">NoteBridge</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_import">Import</string>
+    <string name="nav_exports">Exports</string>
+    <string name="action_paste_clipboard">Paste from clipboard</string>
+    <string name="action_import_file">Import file</string>
+    <string name="action_open_notebooklm">Open NotebookLM</string>
+    <string name="action_parse_select">Parse &amp; Select</string>
+    <string name="action_export_selected">Export Selected</string>
+    <string name="action_send_samsung_notes">Send to Samsung Notes</string>
+    <string name="action_save_pdf">Save PDF</string>
+    <string name="action_save_images">Save PNG Images</string>
+    <string name="action_share_generic">Share via System</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_settings">Preferences</string>
+    <string name="cd_search">Search library</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_pin">Pin document</string>
+    <string name="cd_delete">Delete item</string>
+    <string name="cd_edit">Edit block</string>
+    <string name="cd_move_up">Move block up</string>
+    <string name="cd_move_down">Move block down</string>
+    <string name="cd_add_block">Add note block</string>
+    <string name="cd_open_file">Open exported file</string>
+    <string name="cd_share_file">Share exported file</string>
+    <string name="cd_empty_illustration">Notebook pages fanning into printed PDF sheets and a stylus</string>
+    <string name="cd_import_banner">Chat bubbles flowing smoothly into structured notes and report cards</string>
+    <string name="label_samsung_detected">Samsung Notes Ready</string>
+    <string name="label_samsung_fallback">System Share Mode</string>
+</resources>
