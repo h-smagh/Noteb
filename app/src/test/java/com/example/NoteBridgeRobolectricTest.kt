@@ -95,4 +95,63 @@ class NoteBridgeRobolectricTest {
         assertTrue(text.contains("NOTEBOOKLM"))
         assertTrue(text.contains("[1]"))
     }
+
+    @Test
+    fun `web capture validator allows only https notebooklm links`() {
+        val valid = com.example.capture.WebCaptureHelper.validateNotebookUrl(
+            "https://notebooklm.google.com/notebook/abc-123"
+        )
+        assertTrue(valid is com.example.capture.UrlValidationResult.Valid)
+
+        val httpRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
+            "http://notebooklm.google.com/notebook/abc-123"
+        )
+        assertTrue(httpRejected is com.example.capture.UrlValidationResult.Invalid)
+
+        val jsRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
+            "javascript:alert(1)"
+        )
+        assertTrue(jsRejected is com.example.capture.UrlValidationResult.Invalid)
+
+        val otherHostRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
+            "https://example.com/notebook/abc-123"
+        )
+        assertTrue(otherHostRejected is com.example.capture.UrlValidationResult.Invalid)
+    }
+
+    @Test
+    fun `web capture parses extracted dom json and filters noise`() {
+        val jsEncoded = org.json.JSONObject.quote(
+            """
+            {
+              "title": "Climate Study Notes",
+              "url": "https://notebooklm.google.com/notebook/xyz",
+              "requiresLogin": false,
+              "selectedText": "Selected paragraph [2].",
+              "blocks": [
+                {"role": "HEADING", "text": "Key Findings"},
+                {"role": "NOTE", "text": "Copy"},
+                {"role": "ASSISTANT", "text": "Solar capacity rose 22% [1]."}
+              ],
+              "fallbackText": ""
+            }
+            """.trimIndent()
+        )
+        val payload = com.example.capture.WebCaptureHelper.parseEvaluationResult(
+            rawJsResult = jsEncoded,
+            fallbackUrl = "https://notebooklm.google.com/notebook/xyz",
+            selectionOnly = false
+        )
+        assertEquals("Climate Study Notes", payload?.title)
+        assertEquals(2, payload?.blocks?.size)
+        assertEquals(listOf("1"), payload?.blocks?.get(1)?.citations)
+
+        val selectionPayload = com.example.capture.WebCaptureHelper.parseEvaluationResult(
+            rawJsResult = jsEncoded,
+            fallbackUrl = "https://notebooklm.google.com/notebook/xyz",
+            selectionOnly = true
+        )
+        assertEquals(1, selectionPayload?.blocks?.size)
+        assertEquals(listOf("2"), selectionPayload?.blocks?.first()?.citations)
+    }
 }
