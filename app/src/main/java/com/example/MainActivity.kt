@@ -53,7 +53,6 @@ import com.example.ui.screens.ExportsHistoryScreen
 import com.example.ui.screens.ImportScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.SettingsSheet
-import com.example.ui.screens.WebCaptureScreen
 import com.example.ui.theme.NoteBridgeTheme
 
 class MainActivity : ComponentActivity() {
@@ -141,26 +140,6 @@ private fun NoteBridgeApp(
         val useRail = maxWidth >= 840.dp
 
         when (currentDestination) {
-            is AppDestination.WebCapture -> {
-                Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    contentWindowInsets = WindowInsets.safeDrawing
-                ) { padding ->
-                    WebCaptureScreen(
-                        initialUrl = currentDestination.url,
-                        onBack = { viewModel.popBack() },
-                        onCaptured = { payload -> viewModel.ingestCapturedPage(payload) },
-                        onPasteInstead = {
-                            viewModel.popBack()
-                            viewModel.selectTab(AppTab.IMPORT)
-                            viewModel.pasteFromClipboard()
-                        },
-                        onNotify = { viewModel.notifyMessage(it) },
-                        modifier = Modifier.padding(top = padding.calculateTopPadding())
-                    )
-                }
-            }
-
             is AppDestination.Curator -> {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -323,9 +302,6 @@ private fun NoteBridgeApp(
 
                                 AppTab.IMPORT -> ImportScreen(
                                     draft = importDraft,
-                                    onUrlChange = { viewModel.updateImportUrl(it) },
-                                    onPasteLink = { viewModel.pasteLinkFromClipboard() },
-                                    onOpenWebCapture = { viewModel.openWebCapture() },
                                     onRawTextChange = { viewModel.updateImportRawText(it) },
                                     onTitleChange = { viewModel.updateImportTitle(it) },
                                     onNotebookNameChange = { viewModel.updateImportNotebookName(it) },

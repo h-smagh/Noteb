@@ -69,6 +69,7 @@ import com.example.data.DocumentCategory
 import com.example.data.NotebookDocument
 import com.example.ui.components.CategoryPill
 import com.example.ui.components.CitationBadge
+import com.example.ui.components.RichBlockBody
 import com.example.ui.components.shortLabel
 import com.example.ui.theme.AmberReport
 import com.example.ui.theme.AmberReportDark
@@ -350,6 +351,8 @@ private fun CuratorBlockCard(
         BlockRole.ASSISTANT -> MaterialTheme.colorScheme.primary
         BlockRole.HEADING -> if (isDark) AmberReportDark else AmberReport
         BlockRole.QUOTE -> if (isDark) AmberReportDark else AmberReport
+        BlockRole.TABLE -> if (isDark) CobaltBright else CobaltAccent
+        BlockRole.FORMULA -> MaterialTheme.colorScheme.tertiary
         BlockRole.LIST, BlockRole.NOTE -> if (isDark) SageNoteDark else SageNote
     }
 
@@ -415,18 +418,15 @@ private fun CuratorBlockCard(
                 }
             }
 
-            Text(
+            RichBlockBody(
+                role = block.role,
                 text = block.text,
-                style = if (block.role == BlockRole.HEADING) {
-                    MaterialTheme.typography.titleMedium
-                } else {
-                    MaterialTheme.typography.bodyMedium
-                },
-                color = if (block.isSelected) {
+                textColor = if (block.isSelected) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                accentColor = stripeColor,
                 modifier = Modifier.padding(start = 14.dp, end = 12.dp, bottom = 6.dp)
             )
 

@@ -4,9 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.capture.CapturedPagePayload
-import com.example.capture.UrlValidationResult
-import com.example.capture.WebCaptureHelper
 import com.example.data.BlockRole
 import com.example.data.ContentBlock
 import com.example.data.DocumentCategory
@@ -48,7 +45,6 @@ enum class AppTab(val label: String) {
 
 sealed interface AppDestination {
     data object Root : AppDestination
-    data class WebCapture(val url: String) : AppDestination
     data class Curator(val documentId: Long) : AppDestination
     data class ExportStudio(val documentId: Long, val initialTarget: ExportStudioTarget = ExportStudioTarget.SAMSUNG_NOTES) : AppDestination
 }
@@ -61,8 +57,6 @@ enum class ExportsFilter(val label: String) {
 }
 
 data class ImportDraftState(
-    val notebookUrlInput: String = "",
-    val urlError: String? = null,
     val rawText: String = "",
     val titleOverride: String = "",
     val notebookName: String = "",
@@ -306,91 +300,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _snackbarEvents.tryEmit("Pasted ${text.length} characters from clipboard")
     }
 
-    fun updateImportUrl(url: String) {
-        _importDraft.value = _importDraft.value.copy(
-            notebookUrlInput = url,
-            urlError = null
-        )
-    }
-
-    fun pasteLinkFromClipboard() {
-        val text = exportManager.readClipboardText()
-        if (text.isNullOrBlank()) {
-            _snackbarEvents.tryEmit("Clipboard is empty — copy a NotebookLM link first")
-            return
-        }
-        val trimmed = text.trim()
-        when (val result = WebCaptureHelper.validateNotebookUrl(trimmed)) {
-            is UrlValidationResult.Valid -> {
-                _importDraft.value = _importDraft.value.copy(
-                    notebookUrlInput = result.normalizedUrl,
-                    urlError = null
-                )
-            }
-            is UrlValidationResult.Invalid -> {
-                _importDraft.value = _importDraft.value.copy(
-                    notebookUrlInput = trimmed,
-                    urlError = result.reason
-                )
-            }
-        }
-    }
-
-    fun openWebCapture() {
-        val input = _importDraft.value.notebookUrlInput
-        when (val result = WebCaptureHelper.validateNotebookUrl(input)) {
-            is UrlValidationResult.Valid -> {
-                _importDraft.value = _importDraft.value.copy(
-                    notebookUrlInput = result.normalizedUrl,
-                    urlError = null
-                )
-                _backStack.value = _backStack.value + AppDestination.WebCapture(result.normalizedUrl)
-            }
-            is UrlValidationResult.Invalid -> {
-                _importDraft.value = _importDraft.value.copy(urlError = result.reason)
-            }
-        }
-    }
-
-    fun ingestCapturedPage(payload: CapturedPagePayload) {
-        val parsed = WebCaptureHelper.toParsedResult(payload)
-        if (parsed.blocks.isEmpty()) {
-            _snackbarEvents.tryEmit("No content was captured from that page")
-            return
-        }
-        viewModelScope.launch {
-            val title = _importDraft.value.titleOverride.trim().ifBlank { parsed.suggestedTitle }
-            val notebook = _importDraft.value.notebookName.trim()
-            val docId = repository.createDocument(
-                title = title,
-                notebookName = notebook,
-                category = _importDraft.value.preferredCategory ?: parsed.suggestedCategory,
-                rawText = payload.rawText,
-                sourceOrigin = SourceOrigin.SHARE,
-                blocks = parsed.blocks
-            )
-            // Replace WebCapture screen on the stack with Curator so back returns cleanly to Import
-            val baseStack = _backStack.value.filterNot { it is AppDestination.WebCapture }
-            _backStack.value = baseStack + AppDestination.Curator(docId)
-            subscribeToDocument(docId)
-            _importDraft.value = ImportDraftState()
-            _snackbarEvents.tryEmit("Captured ${parsed.blocks.size} items from NotebookLM")
-        }
-    }
-
     fun ingestIncomingShare(sharedText: String, subject: String?) {
         _selectedTab.value = AppTab.IMPORT
-        val soleUrl = WebCaptureHelper.extractUrlIfSoleLink(sharedText)
-        if (soleUrl != null) {
-            _importDraft.value = ImportDraftState(
-                notebookUrlInput = soleUrl,
-                titleOverride = subject?.takeIf { it.isNotBlank() }.orEmpty(),
-                sourceOrigin = SourceOrigin.SHARE
-            )
-            _backStack.value = listOf(AppDestination.Root, AppDestination.WebCapture(soleUrl))
-            _snackbarEvents.tryEmit("Opening shared NotebookLM link for capture")
-            return
-        }
         _backStack.value = listOf(AppDestination.Root)
         val parsed = NotebookLmParser.parse(sharedText)
         _importDraft.value = ImportDraftState(

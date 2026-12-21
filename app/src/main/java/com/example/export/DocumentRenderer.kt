@@ -19,6 +19,10 @@ import com.example.data.ExportConfig
 import com.example.data.NotebookDocument
 import com.example.data.PaperStylePreset
 import com.example.data.PdfPageSize
+import com.example.parser.FormattedBodySegment
+import com.example.parser.ParsedTable
+import com.example.parser.RichTextFormatter
+import com.example.parser.TableAlignment
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -34,11 +38,17 @@ data class PaperPalette(
     val cardBg: Int,
     val userCardBg: Int,
     val quoteBg: Int,
+    val formulaBg: Int,
+    val tableHeaderBg: Int,
+    val tableRowAltBg: Int,
+    val codeBg: Int,
+    val codeText: Int,
     val textPrimary: Int,
     val textSecondary: Int,
     val accent: Int,
     val accentUser: Int,
     val accentQuote: Int,
+    val accentFormula: Int,
     val divider: Int,
     val badgeBg: Int,
     val badgeText: Int,
@@ -51,11 +61,17 @@ private fun PaperStylePreset.toPalette(): PaperPalette = when (this) {
         cardBg = Color.parseColor("#FFFFFF"),
         userCardBg = Color.parseColor("#EDF2FC"),
         quoteBg = Color.parseColor("#F4ECE0"),
+        formulaBg = Color.parseColor("#F0F4FB"),
+        tableHeaderBg = Color.parseColor("#E6ECF8"),
+        tableRowAltBg = Color.parseColor("#F8F5EE"),
+        codeBg = Color.parseColor("#EDE7DA"),
+        codeText = Color.parseColor("#192B51"),
         textPrimary = Color.parseColor("#171C26"),
         textSecondary = Color.parseColor("#586274"),
         accent = Color.parseColor("#192B51"),
         accentUser = Color.parseColor("#2E54A3"),
         accentQuote = Color.parseColor("#A65E18"),
+        accentFormula = Color.parseColor("#2A5A8C"),
         divider = Color.parseColor("#DDD4C5"),
         badgeBg = Color.parseColor("#E3EAF8"),
         badgeText = Color.parseColor("#192B51"),
@@ -66,11 +82,17 @@ private fun PaperStylePreset.toPalette(): PaperPalette = when (this) {
         cardBg = Color.parseColor("#F7F9FC"),
         userCardBg = Color.parseColor("#EEF3FD"),
         quoteBg = Color.parseColor("#F3F6F9"),
+        formulaBg = Color.parseColor("#F0F5FC"),
+        tableHeaderBg = Color.parseColor("#E7EFFB"),
+        tableRowAltBg = Color.parseColor("#F8FAFD"),
+        codeBg = Color.parseColor("#EBF0F6"),
+        codeText = Color.parseColor("#1F4391"),
         textPrimary = Color.parseColor("#111622"),
         textSecondary = Color.parseColor("#525D70"),
         accent = Color.parseColor("#1F4391"),
         accentUser = Color.parseColor("#2E7459"),
         accentQuote = Color.parseColor("#9E5C1B"),
+        accentFormula = Color.parseColor("#2B5C9E"),
         divider = Color.parseColor("#DCE2EC"),
         badgeBg = Color.parseColor("#E6ECF7"),
         badgeText = Color.parseColor("#1F4391"),
@@ -81,11 +103,17 @@ private fun PaperStylePreset.toPalette(): PaperPalette = when (this) {
         cardBg = Color.parseColor("#FFFFFF"),
         userCardBg = Color.parseColor("#EEF4FF"),
         quoteBg = Color.parseColor("#F7F1E7"),
+        formulaBg = Color.parseColor("#F1F5FC"),
+        tableHeaderBg = Color.parseColor("#E8EEF9"),
+        tableRowAltBg = Color.parseColor("#F8F6F1"),
+        codeBg = Color.parseColor("#EDE8DE"),
+        codeText = Color.parseColor("#192B51"),
         textPrimary = Color.parseColor("#161C27"),
         textSecondary = Color.parseColor("#5B6577"),
         accent = Color.parseColor("#192B51"),
         accentUser = Color.parseColor("#2E54A3"),
         accentQuote = Color.parseColor("#A65E18"),
+        accentFormula = Color.parseColor("#2A5A8C"),
         divider = Color.parseColor("#E0D9CD"),
         badgeBg = Color.parseColor("#E4ECFC"),
         badgeText = Color.parseColor("#192B51"),
@@ -96,11 +124,17 @@ private fun PaperStylePreset.toPalette(): PaperPalette = when (this) {
         cardBg = Color.parseColor("#1A2232"),
         userCardBg = Color.parseColor("#1D2C4A"),
         quoteBg = Color.parseColor("#24201C"),
+        formulaBg = Color.parseColor("#1C2940"),
+        tableHeaderBg = Color.parseColor("#24334F"),
+        tableRowAltBg = Color.parseColor("#161E2D"),
+        codeBg = Color.parseColor("#253249"),
+        codeText = Color.parseColor("#A9C6FF"),
         textPrimary = Color.parseColor("#EEECE6"),
         textSecondary = Color.parseColor("#9FA9BC"),
         accent = Color.parseColor("#739BF0"),
         accentUser = Color.parseColor("#77C8A6"),
         accentQuote = Color.parseColor("#F0B473"),
+        accentFormula = Color.parseColor("#83B4FF"),
         divider = Color.parseColor("#2E3A52"),
         badgeBg = Color.parseColor("#253555"),
         badgeText = Color.parseColor("#C7D9FF"),
@@ -116,6 +150,8 @@ class DocumentRenderer(private val context: Context) {
         runCatching { ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) }.getOrNull() ?: Typeface.SANS_SERIF
     private val monoBase: Typeface =
         runCatching { ResourcesCompat.getFont(context, R.font.jetbrains_mono) }.getOrNull() ?: Typeface.MONOSPACE
+    private val mathBase: Typeface =
+        runCatching { ResourcesCompat.getFont(context, R.font.noto_sans_math) }.getOrNull() ?: sansBase
 
     private val serifBold: Typeface = Typeface.create(serifBase, Typeface.BOLD)
     private val sansBold: Typeface = Typeface.create(sansBase, Typeface.BOLD)
@@ -324,7 +360,7 @@ class DocumentRenderer(private val context: Context) {
         selectedBlocks.forEach { block ->
             when (block.role) {
                 BlockRole.HEADING -> {
-                    sb.appendLine("## ${block.text}")
+                    sb.appendLine("## ${RichTextFormatter.toPlainUnicodeText(block.text)}")
                     sb.appendLine()
                 }
                 BlockRole.USER -> {
@@ -332,7 +368,7 @@ class DocumentRenderer(private val context: Context) {
                         " (${block.timestampLabel})"
                     } else ""
                     sb.appendLine("PROMPT$ts:")
-                    sb.appendLine(block.text)
+                    sb.appendLine(RichTextFormatter.formatBodyForPlainText(block.text))
                     sb.appendLine()
                 }
                 BlockRole.ASSISTANT -> {
@@ -340,22 +376,37 @@ class DocumentRenderer(private val context: Context) {
                         " (${block.timestampLabel})"
                     } else ""
                     sb.appendLine("NOTEBOOKLM$ts:")
-                    sb.appendLine(block.text)
+                    sb.appendLine(RichTextFormatter.formatBodyForPlainText(block.text))
                     if (config.includeCitations && block.citations.isNotEmpty()) {
                         sb.appendLine("Sources: ${block.citations.joinToString(" ") { "[$it]" }}")
                     }
                     sb.appendLine()
                 }
                 BlockRole.QUOTE -> {
-                    block.text.lines().forEach { line -> sb.appendLine("│ $line") }
+                    RichTextFormatter.formatBodyForPlainText(block.text).lines().forEach { line ->
+                        sb.appendLine("│ $line")
+                    }
+                    sb.appendLine()
+                }
+                BlockRole.TABLE -> {
+                    val parsed = RichTextFormatter.parseTable(block.text)
+                    if (parsed != null) {
+                        sb.appendLine(RichTextFormatter.formatTablePlainText(parsed))
+                    } else {
+                        sb.appendLine(RichTextFormatter.formatBodyForPlainText(block.text))
+                    }
+                    sb.appendLine()
+                }
+                BlockRole.FORMULA -> {
+                    sb.appendLine("  ${RichTextFormatter.toPlainUnicodeText(block.text)}")
                     sb.appendLine()
                 }
                 BlockRole.LIST -> {
-                    sb.appendLine(block.text)
+                    sb.appendLine(RichTextFormatter.formatBodyForPlainText(block.text))
                     sb.appendLine()
                 }
                 BlockRole.NOTE -> {
-                    sb.appendLine(block.text)
+                    sb.appendLine(RichTextFormatter.formatBodyForPlainText(block.text))
                     if (config.includeCitations && block.citations.isNotEmpty()) {
                         sb.appendLine("Sources: ${block.citations.joinToString(" ") { "[$it]" }}")
                     }
@@ -494,42 +545,39 @@ class DocumentRenderer(private val context: Context) {
         scale: Float,
         config: ExportConfig
     ): List<ContentBlock> {
-        val paragraphs = block.text.split(Regex("\n+")).filter { it.isNotBlank() }
-        if (paragraphs.size <= 1) {
-            // Chunk by approximate sentence/character count
-            val chunkSize = 520
-            return block.text.chunked(chunkSize).mapIndexed { index, chunk ->
-                block.copy(
-                    text = chunk.trim(),
-                    citations = if (index == 0) block.citations else emptyList()
-                )
-            }
+        // Keep tables and standalone formulas intact so their structure is never torn across pages
+        if (block.role == BlockRole.TABLE || block.role == BlockRole.FORMULA) {
+            return listOf(block)
+        }
+        val lines = block.text.split("\n")
+        if (lines.size <= 1) {
+            return listOf(block)
         }
         val chunks = mutableListOf<ContentBlock>()
         val builder = StringBuilder()
         var first = true
-        for (p in paragraphs) {
-            val candidate = if (builder.isEmpty()) p else "$builder\n\n$p"
+        for (line in lines) {
+            val candidate = if (builder.isEmpty()) line else "$builder\n$line"
             val testH = measureBlockHeight(block.copy(text = candidate), contentWidth, scale, config)
             if (builder.isNotEmpty() && testH > maxHeight) {
                 chunks.add(
                     block.copy(
-                        text = builder.toString().trim(),
+                        text = builder.toString().trimEnd(),
                         citations = if (first) block.citations else emptyList()
                     )
                 )
                 first = false
                 builder.clear()
-                builder.append(p)
+                builder.append(line)
             } else {
-                if (builder.isNotEmpty()) builder.append("\n\n")
-                builder.append(p)
+                if (builder.isNotEmpty()) builder.append("\n")
+                builder.append(line)
             }
         }
         if (builder.isNotEmpty()) {
             chunks.add(
                 block.copy(
-                    text = builder.toString().trim(),
+                    text = builder.toString().trimEnd(),
                     citations = if (first) block.citations else emptyList()
                 )
             )
@@ -669,42 +717,45 @@ class DocumentRenderer(private val context: Context) {
         scale: Float,
         config: ExportConfig
     ): Float {
+        val palette = config.stylePreset.toPalette()
         return when (block.role) {
             BlockRole.HEADING -> {
                 val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     typeface = serifBold
                     textSize = 13.5f * scale
                 }
-                val layout = buildStaticLayout(block.text, paint, contentWidth.toInt().coerceAtLeast(100), 1.22f)
+                val spanned = RichTextFormatter.buildRichSpannable(
+                    block.text, mathBase, monoMedium, palette.codeBg, palette.codeText
+                )
+                val layout = buildStaticLayout(spanned, paint, contentWidth.toInt().coerceAtLeast(100), 1.22f)
                 8f * scale + layout.height + 8f * scale
             }
-            BlockRole.USER, BlockRole.ASSISTANT -> {
-                val innerWidth = (contentWidth - 28f * scale).toInt().coerceAtLeast(80)
-                val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    typeface = sansBase
-                    textSize = 9.8f * scale
+            BlockRole.TABLE -> {
+                val table = RichTextFormatter.parseTable(block.text)
+                if (table != null) {
+                    measureTableHeight(table, contentWidth, scale, palette) + 8f * scale
+                } else {
+                    measureSegmentedBodyHeight(block.text, contentWidth, scale, palette, serif = false) + 8f * scale
                 }
-                val layout = buildStaticLayout(block.text, bodyPaint, innerWidth, 1.38f)
+            }
+            BlockRole.FORMULA -> {
+                measureFormulaBoxHeight(block.text, contentWidth, scale, palette) + 6f * scale
+            }
+            BlockRole.USER, BlockRole.ASSISTANT -> {
+                val innerWidth = (contentWidth - 28f * scale).coerceAtLeast(80f)
+                val bodyH = measureSegmentedBodyHeight(block.text, innerWidth, scale, palette, serif = false)
                 val citationsH = if (config.includeCitations && block.citations.isNotEmpty()) 18f * scale else 0f
-                10f * scale + 15f * scale + layout.height + citationsH + 11f * scale
+                10f * scale + 15f * scale + bodyH + citationsH + 11f * scale
             }
             BlockRole.QUOTE -> {
-                val innerWidth = (contentWidth - 24f * scale).toInt().coerceAtLeast(80)
-                val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    typeface = Typeface.create(serifBase, Typeface.ITALIC)
-                    textSize = 10f * scale
-                }
-                val layout = buildStaticLayout(block.text, bodyPaint, innerWidth, 1.38f)
-                10f * scale + layout.height + 10f * scale
+                val innerWidth = (contentWidth - 24f * scale).coerceAtLeast(80f)
+                val bodyH = measureSegmentedBodyHeight(block.text, innerWidth, scale, palette, serif = true)
+                10f * scale + bodyH + 10f * scale
             }
             BlockRole.LIST, BlockRole.NOTE -> {
-                val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    typeface = sansBase
-                    textSize = 9.8f * scale
-                }
-                val layout = buildStaticLayout(block.text, bodyPaint, (contentWidth - 4f * scale).toInt().coerceAtLeast(80), 1.40f)
+                val bodyH = measureSegmentedBodyHeight(block.text, (contentWidth - 4f * scale).coerceAtLeast(80f), scale, palette, serif = false)
                 val citationsH = if (config.includeCitations && block.citations.isNotEmpty()) 18f * scale else 0f
-                4f * scale + layout.height + citationsH + 4f * scale
+                4f * scale + bodyH + citationsH + 4f * scale
             }
         }
     }
@@ -727,7 +778,10 @@ class DocumentRenderer(private val context: Context) {
                     typeface = serifBold
                     textSize = 13.5f * scale
                 }
-                val layout = buildStaticLayout(block.text, paint, contentWidth.toInt().coerceAtLeast(100), 1.22f)
+                val spanned = RichTextFormatter.buildRichSpannable(
+                    block.text, mathBase, monoMedium, palette.codeBg, palette.codeText
+                )
+                val layout = buildStaticLayout(spanned, paint, contentWidth.toInt().coerceAtLeast(100), 1.22f)
                 canvas.save()
                 canvas.translate(x, y + 6f * scale)
                 layout.draw(canvas)
@@ -737,6 +791,19 @@ class DocumentRenderer(private val context: Context) {
                     strokeWidth = 0.8f * scale
                 }
                 canvas.drawLine(x, y + blockHeight - 2f * scale, x + contentWidth * 0.4f, y + blockHeight - 2f * scale, rulePaint)
+            }
+
+            BlockRole.TABLE -> {
+                val table = RichTextFormatter.parseTable(block.text)
+                if (table != null) {
+                    drawTable(canvas, table, palette, x, y + 4f * scale, contentWidth, scale)
+                } else {
+                    drawSegmentedBody(canvas, block.text, palette, palette.accent, x, y + 3f * scale, contentWidth - 4f * scale, scale, serif = false)
+                }
+            }
+
+            BlockRole.FORMULA -> {
+                drawFormulaBox(canvas, block.text, palette, palette.accentFormula, x, y + 3f * scale, contentWidth, scale)
             }
 
             BlockRole.USER, BlockRole.ASSISTANT -> {
@@ -777,17 +844,18 @@ class DocumentRenderer(private val context: Context) {
                 }
                 canvas.drawText(label, x + 13f * scale, y + 16f * scale, labelPaint)
 
-                val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = palette.textPrimary
-                    typeface = sansBase
-                    textSize = 9.8f * scale
-                }
-                val innerWidth = (contentWidth - 28f * scale).toInt().coerceAtLeast(80)
-                val bodyLayout = buildStaticLayout(block.text, bodyPaint, innerWidth, 1.38f)
-                canvas.save()
-                canvas.translate(x + 13f * scale, y + 23f * scale)
-                bodyLayout.draw(canvas)
-                canvas.restore()
+                val innerWidth = (contentWidth - 28f * scale).coerceAtLeast(80f)
+                val drawnBodyH = drawSegmentedBody(
+                    canvas = canvas,
+                    rawText = block.text,
+                    palette = palette,
+                    accentColor = stripeColor,
+                    x = x + 13f * scale,
+                    startY = y + 23f * scale,
+                    width = innerWidth,
+                    scale = scale,
+                    serif = false
+                )
 
                 if (config.includeCitations && block.citations.isNotEmpty()) {
                     drawCitationPills(
@@ -795,7 +863,7 @@ class DocumentRenderer(private val context: Context) {
                         citations = block.citations,
                         palette = palette,
                         startX = x + 13f * scale,
-                        y = y + 28f * scale + bodyLayout.height,
+                        y = y + 28f * scale + drawnBodyH,
                         maxX = x + contentWidth - 12f * scale,
                         scale = scale
                     )
@@ -809,29 +877,31 @@ class DocumentRenderer(private val context: Context) {
                 val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accentQuote }
                 canvas.drawRect(x, y, x + 3f * scale, y + blockHeight, barPaint)
 
-                val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = palette.textPrimary
-                    typeface = Typeface.create(serifBase, Typeface.ITALIC)
-                    textSize = 10f * scale
-                }
-                val layout = buildStaticLayout(block.text, bodyPaint, (contentWidth - 24f * scale).toInt().coerceAtLeast(80), 1.38f)
-                canvas.save()
-                canvas.translate(x + 13f * scale, y + 9f * scale)
-                layout.draw(canvas)
-                canvas.restore()
+                drawSegmentedBody(
+                    canvas = canvas,
+                    rawText = block.text,
+                    palette = palette,
+                    accentColor = palette.accentQuote,
+                    x = x + 13f * scale,
+                    startY = y + 9f * scale,
+                    width = (contentWidth - 24f * scale).coerceAtLeast(80f),
+                    scale = scale,
+                    serif = true
+                )
             }
 
             BlockRole.LIST, BlockRole.NOTE -> {
-                val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = palette.textPrimary
-                    typeface = sansBase
-                    textSize = 9.8f * scale
-                }
-                val layout = buildStaticLayout(block.text, bodyPaint, (contentWidth - 4f * scale).toInt().coerceAtLeast(80), 1.40f)
-                canvas.save()
-                canvas.translate(x, y + 3f * scale)
-                layout.draw(canvas)
-                canvas.restore()
+                val drawnBodyH = drawSegmentedBody(
+                    canvas = canvas,
+                    rawText = block.text,
+                    palette = palette,
+                    accentColor = palette.accent,
+                    x = x,
+                    startY = y + 3f * scale,
+                    width = (contentWidth - 4f * scale).coerceAtLeast(80f),
+                    scale = scale,
+                    serif = false
+                )
 
                 if (config.includeCitations && block.citations.isNotEmpty()) {
                     drawCitationPills(
@@ -839,13 +909,358 @@ class DocumentRenderer(private val context: Context) {
                         citations = block.citations,
                         palette = palette,
                         startX = x,
-                        y = y + 8f * scale + layout.height,
+                        y = y + 8f * scale + drawnBodyH,
                         maxX = x + contentWidth,
                         scale = scale
                     )
                 }
             }
         }
+    }
+
+    private fun measureSegmentedBodyHeight(
+        rawText: String,
+        width: Float,
+        scale: Float,
+        palette: PaperPalette,
+        serif: Boolean
+    ): Float {
+        val segments = RichTextFormatter.segmentBlockBody(rawText)
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (serif) Typeface.create(serifBase, Typeface.ITALIC) else sansBase
+            textSize = (if (serif) 10f else 9.6f) * scale
+        }
+        val codePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = monoMedium
+            textSize = 8.4f * scale
+        }
+        var total = 0f
+        segments.forEachIndexed { idx, seg ->
+            if (idx > 0) total += 3.2f * scale
+            total += when (seg) {
+                is FormattedBodySegment.Paragraph -> {
+                    val indent = seg.indentLevel * 12f * scale
+                    val spanned = RichTextFormatter.buildRichSpannable(
+                        seg.text, mathBase, monoMedium, palette.codeBg, palette.codeText
+                    )
+                    val layout = buildStaticLayout(spanned, bodyPaint, (width - indent).toInt().coerceAtLeast(48), 1.38f)
+                    layout.height.toFloat()
+                }
+                is FormattedBodySegment.ListItem -> {
+                    val indent = seg.level * 14f * scale
+                    val markerW = (if (seg.isOrdered) 16f else 10f) * scale
+                    val spanned = RichTextFormatter.buildRichSpannable(
+                        seg.text, mathBase, monoMedium, palette.codeBg, palette.codeText
+                    )
+                    val layout = buildStaticLayout(spanned, bodyPaint, (width - indent - markerW).toInt().coerceAtLeast(48), 1.38f)
+                    layout.height.toFloat()
+                }
+                is FormattedBodySegment.FormulaBlock -> {
+                    measureFormulaBoxHeight(seg.text, width, scale, palette) + 4f * scale
+                }
+                is FormattedBodySegment.TableBlock -> {
+                    measureTableHeight(seg.table, width, scale, palette) + 4f * scale
+                }
+                is FormattedBodySegment.CodeBlock -> {
+                    val layout = buildStaticLayout(seg.text, codePaint, (width - 16f * scale).toInt().coerceAtLeast(48), 1.30f)
+                    layout.height + 12f * scale
+                }
+                FormattedBodySegment.Spacer -> 4f * scale
+            }
+        }
+        return total.coerceAtLeast(10f * scale)
+    }
+
+    private fun drawSegmentedBody(
+        canvas: Canvas,
+        rawText: String,
+        palette: PaperPalette,
+        accentColor: Int,
+        x: Float,
+        startY: Float,
+        width: Float,
+        scale: Float,
+        serif: Boolean
+    ): Float {
+        val segments = RichTextFormatter.segmentBlockBody(rawText)
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.textPrimary
+            typeface = if (serif) Typeface.create(serifBase, Typeface.ITALIC) else sansBase
+            textSize = (if (serif) 10f else 9.6f) * scale
+        }
+        val markerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            typeface = mathBase
+            textSize = 9.4f * scale
+            isFakeBoldText = true
+        }
+        val orderedMarkerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            typeface = sansBold
+            textSize = 9.2f * scale
+        }
+        val codePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.textPrimary
+            typeface = monoMedium
+            textSize = 8.4f * scale
+        }
+        var curY = startY
+        segments.forEachIndexed { idx, seg ->
+            if (idx > 0) curY += 3.2f * scale
+            when (seg) {
+                is FormattedBodySegment.Paragraph -> {
+                    val indent = seg.indentLevel * 12f * scale
+                    val spanned = RichTextFormatter.buildRichSpannable(
+                        seg.text, mathBase, monoMedium, palette.codeBg, palette.codeText
+                    )
+                    val layout = buildStaticLayout(spanned, bodyPaint, (width - indent).toInt().coerceAtLeast(48), 1.38f)
+                    canvas.save()
+                    canvas.translate(x + indent, curY)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    curY += layout.height
+                }
+                is FormattedBodySegment.ListItem -> {
+                    val indent = seg.level * 14f * scale
+                    val markerW = (if (seg.isOrdered) 16f else 10f) * scale
+                    val mPaint = if (seg.isOrdered) orderedMarkerPaint else markerPaint
+                    val spanned = RichTextFormatter.buildRichSpannable(
+                        seg.text, mathBase, monoMedium, palette.codeBg, palette.codeText
+                    )
+                    val layout = buildStaticLayout(spanned, bodyPaint, (width - indent - markerW).toInt().coerceAtLeast(48), 1.38f)
+                    // Draw marker aligned to first text baseline
+                    canvas.drawText(seg.marker, x + indent, curY + layout.getLineBaseline(0), mPaint)
+                    canvas.save()
+                    canvas.translate(x + indent + markerW, curY)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    curY += layout.height
+                }
+                is FormattedBodySegment.FormulaBlock -> {
+                    curY += 2f * scale
+                    val h = drawFormulaBox(canvas, seg.text, palette, accentColor, x, curY, width, scale)
+                    curY += h + 2f * scale
+                }
+                is FormattedBodySegment.TableBlock -> {
+                    curY += 2f * scale
+                    val h = drawTable(canvas, seg.table, palette, x, curY, width, scale)
+                    curY += h + 2f * scale
+                }
+                is FormattedBodySegment.CodeBlock -> {
+                    val layout = buildStaticLayout(seg.text, codePaint, (width - 16f * scale).toInt().coerceAtLeast(48), 1.30f)
+                    val boxH = layout.height + 12f * scale
+                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.codeBg }
+                    canvas.drawRoundRect(RectF(x, curY, x + width, curY + boxH), 5f * scale, 5f * scale, bgPaint)
+                    canvas.save()
+                    canvas.translate(x + 8f * scale, curY + 6f * scale)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    curY += boxH
+                }
+                FormattedBodySegment.Spacer -> {
+                    curY += 4f * scale
+                }
+            }
+        }
+        return (curY - startY).coerceAtLeast(10f * scale)
+    }
+
+    private fun measureFormulaBoxHeight(rawText: String, width: Float, scale: Float, palette: PaperPalette): Float {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = mathBase
+            textSize = 10.6f * scale
+        }
+        val cleanFormula = rawText.replace("$$", "").replace("\\[", "").replace("\\]", "").trim()
+        val spanned = RichTextFormatter.buildRichSpannable(
+            cleanFormula, mathBase, monoMedium, palette.codeBg, palette.codeText
+        )
+        val layout = buildStaticLayout(spanned, paint, (width - 26f * scale).toInt().coerceAtLeast(60), 1.35f)
+        return layout.height + 16f * scale
+    }
+
+    private fun drawFormulaBox(
+        canvas: Canvas,
+        rawText: String,
+        palette: PaperPalette,
+        accentColor: Int,
+        x: Float,
+        y: Float,
+        width: Float,
+        scale: Float
+    ): Float {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.textPrimary
+            typeface = mathBase
+            textSize = 10.6f * scale
+        }
+        val cleanFormula = rawText.replace("$$", "").replace("\\[", "").replace("\\]", "").trim()
+        val spanned = RichTextFormatter.buildRichSpannable(
+            cleanFormula, mathBase, monoMedium, palette.codeBg, palette.codeText
+        )
+        val layout = buildStaticLayout(
+            spanned,
+            paint,
+            (width - 26f * scale).toInt().coerceAtLeast(60),
+            1.35f,
+            alignment = Layout.Alignment.ALIGN_CENTER
+        )
+        val boxH = layout.height + 16f * scale
+        val rect = RectF(x, y, x + width, y + boxH)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.formulaBg }
+        canvas.drawRoundRect(rect, 6f * scale, 6f * scale, bgPaint)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.divider
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f * scale
+        }
+        canvas.drawRoundRect(rect, 6f * scale, 6f * scale, borderPaint)
+        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+        canvas.drawRoundRect(RectF(x, y + 1f * scale, x + 3f * scale, y + boxH - 1f * scale), 1.5f * scale, 1.5f * scale, barPaint)
+
+        canvas.save()
+        canvas.translate(x + 13f * scale, y + 8f * scale)
+        layout.draw(canvas)
+        canvas.restore()
+        return boxH
+    }
+
+    private fun computeTableColumnWidths(table: ParsedTable, totalWidth: Float, scale: Float): FloatArray {
+        val colCount = table.headers.size.coerceAtLeast(1)
+        val rawWeights = FloatArray(colCount) { col ->
+            val headerLen = RichTextFormatter.toPlainUnicodeText(table.headers[col]).length
+            val maxRowLen = table.rows.maxOfOrNull {
+                RichTextFormatter.toPlainUnicodeText(it.getOrNull(col).orEmpty()).length
+            } ?: 0
+            maxOf(headerLen, maxRowLen, 5).coerceAtMost(32).toFloat()
+        }
+        val weightSum = rawWeights.sum().coerceAtLeast(1f)
+        return FloatArray(colCount) { col ->
+            (rawWeights[col] / weightSum * totalWidth).coerceAtLeast(36f * scale)
+        }
+    }
+
+    private fun measureTableHeight(table: ParsedTable, totalWidth: Float, scale: Float, palette: PaperPalette): Float {
+        val colWidths = computeTableColumnWidths(table, totalWidth, scale)
+        val scaledSum = colWidths.sum().coerceAtLeast(1f)
+        val finalWidths = FloatArray(colWidths.size) { colWidths[it] / scaledSum * totalWidth }
+
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = sansBold
+            textSize = 8.4f * scale
+        }
+        val cellPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = sansBase
+            textSize = 8.2f * scale
+        }
+        val padX = 6f * scale
+        val padY = 5f * scale
+
+        var h = 0f
+        val headerRowH = table.headers.indices.maxOf { col ->
+            val sp = RichTextFormatter.buildRichSpannable(
+                table.headers[col], mathBase, monoMedium, palette.codeBg, palette.codeText
+            )
+            val l = buildStaticLayout(sp, headerPaint, (finalWidths[col] - padX * 2).toInt().coerceAtLeast(24), 1.25f)
+            l.height + padY * 2
+        }
+        h += headerRowH
+        table.rows.forEach { row ->
+            val rowH = table.headers.indices.maxOf { col ->
+                val sp = RichTextFormatter.buildRichSpannable(
+                    row.getOrNull(col).orEmpty(), mathBase, monoMedium, palette.codeBg, palette.codeText
+                )
+                val l = buildStaticLayout(sp, cellPaint, (finalWidths[col] - padX * 2).toInt().coerceAtLeast(24), 1.25f)
+                l.height + padY * 2
+            }
+            h += rowH
+        }
+        return h
+    }
+
+    private fun drawTable(
+        canvas: Canvas,
+        table: ParsedTable,
+        palette: PaperPalette,
+        x: Float,
+        y: Float,
+        totalWidth: Float,
+        scale: Float
+    ): Float {
+        val colWidths = computeTableColumnWidths(table, totalWidth, scale)
+        val scaledSum = colWidths.sum().coerceAtLeast(1f)
+        val finalWidths = FloatArray(colWidths.size) { colWidths[it] / scaledSum * totalWidth }
+
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.textPrimary
+            typeface = sansBold
+            textSize = 8.4f * scale
+        }
+        val cellPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.textPrimary
+            typeface = sansBase
+            textSize = 8.2f * scale
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.divider
+            style = Paint.Style.STROKE
+            strokeWidth = 0.65f * scale
+        }
+        val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.tableHeaderBg }
+        val altBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.tableRowAltBg }
+        val padX = 6f * scale
+        val padY = 5f * scale
+
+        fun alignFor(col: Int): Layout.Alignment = when (table.alignments.getOrNull(col)) {
+            TableAlignment.CENTER -> Layout.Alignment.ALIGN_CENTER
+            TableAlignment.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+            else -> Layout.Alignment.ALIGN_NORMAL
+        }
+
+        var curY = y
+        // Header row
+        val headerLayouts = table.headers.indices.map { col ->
+            val sp = RichTextFormatter.buildRichSpannable(
+                table.headers[col], mathBase, monoMedium, palette.codeBg, palette.codeText
+            )
+            buildStaticLayout(sp, headerPaint, (finalWidths[col] - padX * 2).toInt().coerceAtLeast(24), 1.25f, alignFor(col))
+        }
+        val headerRowH = headerLayouts.maxOf { it.height } + padY * 2
+        canvas.drawRect(x, curY, x + totalWidth, curY + headerRowH, headerBgPaint)
+        var cx = x
+        headerLayouts.forEachIndexed { col, layout ->
+            canvas.save()
+            canvas.translate(cx + padX, curY + padY)
+            layout.draw(canvas)
+            canvas.restore()
+            canvas.drawRect(cx, curY, cx + finalWidths[col], curY + headerRowH, borderPaint)
+            cx += finalWidths[col]
+        }
+        curY += headerRowH
+
+        // Body rows
+        table.rows.forEachIndexed { rowIdx, row ->
+            val layouts = table.headers.indices.map { col ->
+                val sp = RichTextFormatter.buildRichSpannable(
+                    row.getOrNull(col).orEmpty(), mathBase, monoMedium, palette.codeBg, palette.codeText
+                )
+                buildStaticLayout(sp, cellPaint, (finalWidths[col] - padX * 2).toInt().coerceAtLeast(24), 1.25f, alignFor(col))
+            }
+            val rowH = layouts.maxOf { it.height } + padY * 2
+            if (rowIdx % 2 == 1) {
+                canvas.drawRect(x, curY, x + totalWidth, curY + rowH, altBgPaint)
+            }
+            cx = x
+            layouts.forEachIndexed { col, layout ->
+                canvas.save()
+                canvas.translate(cx + padX, curY + padY)
+                layout.draw(canvas)
+                canvas.restore()
+                canvas.drawRect(cx, curY, cx + finalWidths[col], curY + rowH, borderPaint)
+                cx += finalWidths[col]
+            }
+            curY += rowH
+        }
+        return curY - y
     }
 
     private fun drawCitationPills(
@@ -916,10 +1331,16 @@ class DocumentRenderer(private val context: Context) {
         }
     }
 
-    private fun buildStaticLayout(text: String, paint: TextPaint, widthPx: Int, lineMult: Float): StaticLayout {
+    private fun buildStaticLayout(
+        text: CharSequence,
+        paint: TextPaint,
+        widthPx: Int,
+        lineMult: Float,
+        alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
+    ): StaticLayout {
         val safeWidth = widthPx.coerceAtLeast(48)
         return StaticLayout.Builder.obtain(text, 0, text.length, paint, safeWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setAlignment(alignment)
             .setLineSpacing(0f, lineMult)
             .setIncludePad(false)
             .build()

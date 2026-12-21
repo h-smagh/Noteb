@@ -28,10 +28,4 @@
     <string name="cd_import_banner">Chat bubbles flowing smoothly into structured notes and report cards</string>
     <string name="label_samsung_detected">Samsung Notes Ready</string>
     <string name="label_samsung_fallback">System Share Mode</string>
-    <string name="action_open_capture">Open &amp; Capture</string>
-    <string name="action_capture_page">Capture Page</string>
-    <string name="action_capture_selection">Selection</string>
-    <string name="cd_reload_page">Reload page</string>
-    <string name="cd_open_browser">Open in browser</string>
-    <string name="cd_paste_link">Paste link from clipboard</string>
 </resources>

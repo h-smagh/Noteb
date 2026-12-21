@@ -97,70 +97,98 @@ class NoteBridgeRobolectricTest {
     }
 
     @Test
-    fun `web capture validator allows only https notebooklm links`() {
-        val valid = com.example.capture.WebCaptureHelper.validateNotebookUrl(
-            "https://notebooklm.google.com/notebook/abc-123"
-        )
-        assertTrue(valid is com.example.capture.UrlValidationResult.Valid)
+    fun `parser preserves nested indentation tables formulas and chemical reactions`() {
+        val sample = """
+            # Chemistry & Physics Notes
 
-        val validNotebookDomain = com.example.capture.WebCaptureHelper.validateNotebookUrl(
-            "https://notebook.google.com/notebook/138f4188-e70c-44a4-b32d-bcd1466bb45c."
-        )
-        assertTrue(validNotebookDomain is com.example.capture.UrlValidationResult.Valid)
-        assertEquals(
-            "https://notebook.google.com/notebook/138f4188-e70c-44a4-b32d-bcd1466bb45c",
-            (validNotebookDomain as com.example.capture.UrlValidationResult.Valid).normalizedUrl
-        )
+            - Parent point
+              - Nested child with **bold** and `code`
+                - Deep sub-point with α, β, ΔT and Ω
 
-        val httpRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
-            "http://notebooklm.google.com/notebook/abc-123"
-        )
-        assertTrue(httpRejected is com.example.capture.UrlValidationResult.Invalid)
+            | Material | Formula | Mass |
+            | :--- | :---: | ---: |
+            | Water | H_2O | 18.0 g/mol |
+            | Sulfuric Acid | \ce{H2SO4} | 98.1 g/mol |
 
-        val jsRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
-            "javascript:alert(1)"
-        )
-        assertTrue(jsRejected is com.example.capture.UrlValidationResult.Invalid)
+            ${'$'}${'$'}E = \frac{1}{2} m v^2 + \sum_{i=1}^{n} \Delta \phi_i${'$'}${'$'}
 
-        val otherHostRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
-            "https://example.com/notebook/abc-123"
-        )
-        assertTrue(otherHostRejected is com.example.capture.UrlValidationResult.Invalid)
+            \ce{2H2 + O2 -> 2H2O}
+        """.trimIndent()
+
+        val parsed = NotebookLmParser.parse(sample)
+        assertTrue(parsed.blocks.any { it.role == BlockRole.HEADING })
+        val listBlock = parsed.blocks.firstOrNull { it.role == BlockRole.LIST }
+        assertTrue(listBlock != null && listBlock.text.contains("  - Nested child"))
+        assertTrue(listBlock != null && listBlock.text.contains("    - Deep sub-point"))
+        assertTrue(parsed.blocks.any { it.role == BlockRole.TABLE })
+        assertTrue(parsed.blocks.count { it.role == BlockRole.FORMULA } >= 2)
     }
 
     @Test
-    fun `web capture parses extracted dom json and filters noise`() {
-        val jsEncoded = org.json.JSONObject.quote(
+    fun `rich formatter converts latex chemistry greek symbols and unicode subscripts`() {
+        val mathPlain = com.example.parser.RichTextFormatter.toPlainUnicodeText(
+            """${'$'}${'$'}\alpha + \beta = \frac{1}{2} \sqrt{x^2 + y^2} \approx \Delta \Omega${'$'}${'$'}"""
+        )
+        assertTrue(mathPlain.contains("α"))
+        assertTrue(mathPlain.contains("β"))
+        assertTrue(mathPlain.contains("½"))
+        assertTrue(mathPlain.contains("√"))
+        assertTrue(mathPlain.contains("x²"))
+        assertTrue(mathPlain.contains("≈"))
+        assertTrue(mathPlain.contains("Δ"))
+        assertTrue(mathPlain.contains("Ω"))
+
+        val chemPlain = com.example.parser.RichTextFormatter.toPlainUnicodeText(
+            """\ce{2Fe^{3+} + SO4^{2-} <=> Fe2(SO4)3}"""
+        )
+        assertTrue(chemPlain.contains("⇌"))
+        assertTrue(chemPlain.contains("³⁺"))
+        assertTrue(chemPlain.contains("₄"))
+        assertTrue(chemPlain.contains("²⁻"))
+        assertTrue(chemPlain.contains("₂"))
+        assertTrue(chemPlain.contains("₃"))
+
+        val table = com.example.parser.RichTextFormatter.parseTable(
             """
-            {
-              "title": "Climate Study Notes",
-              "url": "https://notebooklm.google.com/notebook/xyz",
-              "requiresLogin": false,
-              "selectedText": "Selected paragraph [2].",
-              "blocks": [
-                {"role": "HEADING", "text": "Key Findings"},
-                {"role": "NOTE", "text": "Copy"},
-                {"role": "ASSISTANT", "text": "Solar capacity rose 22% [1]."}
-              ],
-              "fallbackText": ""
-            }
+            | Col A | Col B | Col C |
+            | :--- | :---: | ---: |
+            | \alpha | x^2 | H_2O |
             """.trimIndent()
         )
-        val payload = com.example.capture.WebCaptureHelper.parseEvaluationResult(
-            rawJsResult = jsEncoded,
-            fallbackUrl = "https://notebooklm.google.com/notebook/xyz",
-            selectionOnly = false
-        )
-        assertEquals("Climate Study Notes", payload?.title)
-        assertEquals(2, payload?.blocks?.size)
-        assertEquals(listOf("1"), payload?.blocks?.get(1)?.citations)
+        assertEquals(3, table?.headers?.size)
+        assertEquals(com.example.parser.TableAlignment.LEFT, table?.alignments?.get(0))
+        assertEquals(com.example.parser.TableAlignment.CENTER, table?.alignments?.get(1))
+        assertEquals(com.example.parser.TableAlignment.RIGHT, table?.alignments?.get(2))
+        assertEquals(1, table?.rows?.size)
+    }
 
-        val selectionPayload = com.example.capture.WebCaptureHelper.parseEvaluationResult(
-            rawJsResult = jsEncoded,
-            fallbackUrl = "https://notebooklm.google.com/notebook/xyz",
-            selectionOnly = true
+    @Test
+    fun `renderer draws tables formulas greek symbols and indented lists cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val renderer = DocumentRenderer(context)
+        val parsed = NotebookLmParser.parse(NotebookLmParser.EXAMPLE_FORMAT_TEMPLATE)
+        val doc = NotebookDocument(
+            id = 2L,
+            title = parsed.suggestedTitle,
+            notebookName = "Electrochemistry",
+            category = parsed.suggestedCategory,
+            rawText = NotebookLmParser.EXAMPLE_FORMAT_TEMPLATE,
+            sourceOrigin = SourceOrigin.MANUAL,
+            createdAt = 1_700_000_000_000L,
+            updatedAt = 1_700_000_000_000L,
+            isPinned = false,
+            totalBlocks = parsed.blocks.size,
+            selectedBlocks = parsed.blocks.size
         )
-        assertEquals(1, selectionPayload?.blocks?.size)
-        assertEquals(listOf("2"), selectionPayload?.blocks?.first()?.citations)
+        val config = ExportConfig(stylePreset = PaperStylePreset.EDITORIAL_IVORY)
+
+        val previews = renderer.renderPreviewBitmaps(doc, parsed.blocks, config)
+        assertTrue(previews.isNotEmpty())
+        val plainText = renderer.buildPlainTextForSamsungNotes(doc, parsed.blocks, config)
+        assertTrue(plainText.contains("│"))
+        assertTrue(plainText.contains("◦"))
+        assertTrue(plainText.contains("ΔT"))
+        assertTrue(plainText.contains("∇"))
+        assertTrue(plainText.contains("⇌"))
     }
 }

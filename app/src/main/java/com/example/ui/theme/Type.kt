@@ -28,6 +28,13 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.SemiBold)
 )
 
+val NotoSansMathFontFamily = FontFamily(
+    Font(R.font.noto_sans_math, FontWeight.Normal),
+    Font(R.font.noto_sans_math, FontWeight.Medium),
+    Font(R.font.noto_sans_math, FontWeight.SemiBold),
+    Font(R.font.noto_sans_math, FontWeight.Bold)
+)
+
 val AppTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = LoraFontFamily,

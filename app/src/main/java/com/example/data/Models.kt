@@ -12,7 +12,9 @@ enum class BlockRole(val label: String) {
     HEADING("Heading"),
     NOTE("Note"),
     QUOTE("Quote"),
-    LIST("List")
+    LIST("List"),
+    TABLE("Table"),
+    FORMULA("Formula")
 }
 
 enum class SourceOrigin(val label: String) {

@@ -86,6 +86,8 @@ fun BlockRole.shortLabel(): String = when (this) {
     BlockRole.NOTE -> "Note"
     BlockRole.QUOTE -> "Quote"
     BlockRole.LIST -> "List"
+    BlockRole.TABLE -> "Table"
+    BlockRole.FORMULA -> "Formula"
 }
 
 @Composable
