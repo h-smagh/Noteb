@@ -103,6 +103,15 @@ class NoteBridgeRobolectricTest {
         )
         assertTrue(valid is com.example.capture.UrlValidationResult.Valid)
 
+        val validNotebookDomain = com.example.capture.WebCaptureHelper.validateNotebookUrl(
+            "https://notebook.google.com/notebook/138f4188-e70c-44a4-b32d-bcd1466bb45c."
+        )
+        assertTrue(validNotebookDomain is com.example.capture.UrlValidationResult.Valid)
+        assertEquals(
+            "https://notebook.google.com/notebook/138f4188-e70c-44a4-b32d-bcd1466bb45c",
+            (validNotebookDomain as com.example.capture.UrlValidationResult.Valid).normalizedUrl
+        )
+
         val httpRejected = com.example.capture.WebCaptureHelper.validateNotebookUrl(
             "http://notebooklm.google.com/notebook/abc-123"
         )

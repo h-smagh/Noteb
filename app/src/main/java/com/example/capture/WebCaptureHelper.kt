@@ -29,7 +29,9 @@ object WebCaptureHelper {
 
     private val allowedHostSuffixes = listOf(
         "notebooklm.google.com",
-        "notebooklm.google"
+        "notebooklm.google",
+        "notebook.google.com",
+        "notebook.google"
     )
 
     private val uiNoiseExact = setOf(
@@ -40,7 +42,7 @@ object WebCaptureHelper {
     )
 
     fun validateNotebookUrl(input: String): UrlValidationResult {
-        val trimmed = input.trim()
+        val trimmed = input.trim().trimEnd('.', ',', ';', ')')
         if (trimmed.isEmpty()) {
             return UrlValidationResult.Invalid("Paste a public NotebookLM link first.")
         }
@@ -54,7 +56,7 @@ object WebCaptureHelper {
         }
         val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
         if (!isAllowedHost(host)) {
-            return UrlValidationResult.Invalid("Please enter a notebooklm.google.com link.")
+            return UrlValidationResult.Invalid("Please enter a notebooklm.google.com or notebook.google.com link.")
         }
         return UrlValidationResult.Valid(uri.toString())
     }
@@ -93,7 +95,7 @@ object WebCaptureHelper {
             var requiresLogin = host.indexOf('accounts.google.com') !== -1 ||
               !!document.querySelector('input[type="password"]');
 
-            var rawTitle = (document.title || '').replace(/\s*[-|•]\s*NotebookLM\s*$/i, '').trim();
+            var rawTitle = (document.title || '').replace(/\s*[-|•]\s*(?:NotebookLM|Notebook)\s*$/i, '').trim();
             var h1 = document.querySelector('main h1, [role="main"] h1, h1');
             var title = (h1 && h1.innerText ? h1.innerText.trim() : '') || rawTitle || 'NotebookLM Capture';
 

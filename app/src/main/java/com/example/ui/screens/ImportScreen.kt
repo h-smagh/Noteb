@@ -227,7 +227,7 @@ fun ImportScreen(
                     onValueChange = onUrlChange,
                     placeholder = {
                         Text(
-                            text = "https://notebooklm.google.com/notebook/…",
+                            text = "notebooklm.google.com or notebook.google.com link",
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
