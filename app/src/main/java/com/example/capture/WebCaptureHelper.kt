@@ -75,6 +75,12 @@ object WebCaptureHelper {
         return lower == "accounts.google.com" || lower.endsWith(".accounts.google.com")
     }
 
+    fun isConsentHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val lower = host.lowercase(Locale.ROOT)
+        return lower == "consent.google.com" || lower == "consent.youtube.com"
+    }
+
     fun extractUrlIfSoleLink(text: String): String? {
         val trimmed = text.trim()
         if (trimmed.contains('\n') || trimmed.contains(' ')) return null

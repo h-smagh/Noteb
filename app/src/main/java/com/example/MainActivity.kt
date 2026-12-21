@@ -150,6 +150,11 @@ private fun NoteBridgeApp(
                         initialUrl = currentDestination.url,
                         onBack = { viewModel.popBack() },
                         onCaptured = { payload -> viewModel.ingestCapturedPage(payload) },
+                        onPasteInstead = {
+                            viewModel.popBack()
+                            viewModel.selectTab(AppTab.IMPORT)
+                            viewModel.pasteFromClipboard()
+                        },
                         onNotify = { viewModel.notifyMessage(it) },
                         modifier = Modifier.padding(top = padding.calculateTopPadding())
                     )
